@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Work Schedule Calendar</title>
+
+<style>
+body{
+margin:0;
+padding:15px;
+background:#f4f4f4;
+font-family:-apple-system,BlinkMacSystemFont,sans-serif;
+}
+
+.header{
+display:flex;
+justify-content:space-between;
+align-items:center;
+font-size:26px;
+font-weight:700;
+margin-bottom:15px;
+}
+
+.header-right{
+display:flex;
+gap:8px;
+}
+
+.icon-btn{
+width:42px;
+height:42px;
+border:none;
+border-radius:12px;
+background:#007aff;
+color:#fff;
+font-size:22px;
+}
+
+.exit-btn{
+background:#ff3b30;
+}
+
+.month-nav{
+display:flex;
+justify-content:space-between;
+align-items:center;
+margin-bottom:10px;
+}
+
+button{
+padding:8px 14px;
+border:none;
+border-radius:10px;
+background:#007aff;
+color:#fff;
+font-size:16px;
+}
+
+.calendar{
+display:grid;
+grid-template-columns:repeat(7,1fr);
+gap:6px;
+}
+
+.day-name{
+text-align:center;
+font-weight:700;
+font-size:13px;
+padding:6px 0;
+}
+
+.cell{
+min-height:90px;
+padding:6px;
+border-radius:12px;
+background:#fff;
+box-shadow:0 2px 5px rgba(0,0,0,.08);
+border:2px solid transparent;
+font-size:12px;
+}
+
+.work{background:#d9d9d9;}
+.off{background:#bfe8ff;}
+
+.today{
+border:2px solid #007aff;
+box-shadow:0 0 0 3px rgba(0,122,255,.18);
+}
+
+.empty{
+background:transparent;
+box-shadow:none;
+border:none;
+}
+
+.date{
+font-weight:700;
+font-size:14px;
+margin-bottom:4px;
+color:#000;
+}
+
+.shift{
+font-size:11px;
+color:#000;
+}
+
+.modal{
+position:fixed;
+inset:0;
+background:rgba(0,0,0,.45);
+display:none;
+justify-content:center;
+align-items:center;
+z-index:99;
+}
+
+.modal-box{
+background:#fff;
+width:92%;
+max-width:390px;
+border-radius:18px;
+padding:18px;
+max-height:90vh;
+overflow:auto;
+}
+
+label{
+display:block;
+margin-top:8px;
+font-size:13px;
+font-weight:600;
+color:#000;
+}
+
+input{
+width:100%;
+padding:12px;
+margin-top:6px;
+border:1px solid #ccc;
+border-radius:10px;
+font-size:16px;
+box-sizing:border-box;
+background:#fff;
+color:#000;
+-webkit-text-fill-color:#000;
+}
+
+input::placeholder{
+color:#666;
+}
+
+.row{
+display:flex;
+gap:8px;
+margin-top:10px;
+}
+
+.row button{
+flex:1;
+}
+
+.close{background:#999;}
+.delete{background:#ff3b30;}
+
+.suggestions{
+margin-top:10px;
+display:none;
+flex-direction:column;
+gap:8px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+<div>My Schedule</div>
+
+<div class="header-right">
+<button class="icon-btn" onclick="openPanel()">➜</button>
+<button class="icon-btn exit-btn" onclick="exitApp()">✕</button>
+</div>
+</div>
+
+<div class="month-nav">
+<button onclick="changeMonth(-1)">◀</button>
+<div id="monthYear"></div>
+<button onclick="changeMonth(1)">▶</button>
+</div>
+
+<div class="calendar" id="calendar"></div>
+
+<div class="modal" id="panel">
+<div class="modal-box">
+
+<h3 style="margin-top:0;text-align:center;color:#000;">Add / Edit / Delete</h3>
+
+<label>From Date</label>
+<input type="number" id="fromDay">
+
+<label>To Date</label>
+<input type="number" id="toDay">
+
+<label>Shift Time / OFF</label>
+<input
+type="text"
+id="shiftInput"
+placeholder="Enter shift"
+onclick="showSuggestions()"
+onfocus="showSuggestions()"
+autocomplete="off"
+>
+
+<div class="suggestions" id="suggestions"></div>
+
+<div class="row">
+<button onclick="saveShift()">Save</button>
+<button class="delete" onclick="deleteShift()">Delete</button>
+</div>
+
+<div class="row">
+<button class="close" onclick="closePanel()">Close</button>
+</div>
+
+</div>
+</div>
+
+<script>
+let currentDate=new Date();
+
+let savedData=
+JSON.parse(localStorage.getItem("myScheduleData")) || {};
+
+let shiftSuggestions=
+JSON.parse(localStorage.getItem("myShiftSuggestions")) ||
+["7am - 3pm","OFF","1pm - 9pm","7am - 7pm","7pm - 7am"];
+
+function storeData(){
+localStorage.setItem("myScheduleData",JSON.stringify(savedData));
+localStorage.setItem("myShiftSuggestions",JSON.stringify(shiftSuggestions));
+}
+
+function key(day){
+return currentDate.getFullYear()+"-"+currentDate.getMonth()+"-"+day;
+}
+
+function renderCalendar(){
+
+const cal=document.getElementById("calendar");
+cal.innerHTML="";
+
+const month=currentDate.getMonth();
+const year=currentDate.getFullYear();
+
+document.getElementById("monthYear").innerText=
+currentDate.toLocaleString('default',{month:'long'})+" "+year;
+
+["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].forEach(name=>{
+let d=document.createElement("div");
+d.className="day-name";
+d.innerText=name;
+cal.appendChild(d);
+});
+
+const firstDay=new Date(year,month,1).getDay();
+const totalDays=new Date(year,month+1,0).getDate();
+const today=new Date();
+
+for(let i=0;i<firstDay;i++){
+let e=document.createElement("div");
+e.className="cell empty";
+cal.appendChild(e);
+}
+
+for(let day=1;day<=totalDays;day++){
+
+let cell=document.createElement("div");
+cell.className="cell";
+
+let data=savedData[key(day)];
+
+if(data){
+if(data==="OFF"){
+cell.classList.add("off");
+cell.innerHTML=
+`<div class="date">${day}</div><div class="shift">OFF</div>`;
+}else{
+cell.classList.add("work");
+cell.innerHTML=
+`<div class="date">${day}</div><div class="shift">${data}</div>`;
+}
+}else{
+cell.innerHTML=`<div class="date">${day}</div>`;
+}
+
+if(
+day===today.getDate() &&
+month===today.getMonth() &&
+year===today.getFullYear()
+){
+cell.classList.add("today");
+}
+
+cell.ondblclick=function(){
+openPanel(day);
+};
+
+cal.appendChild(cell);
+}
+}
+
+function renderSuggestions(){
+
+const box=document.getElementById("suggestions");
+box.innerHTML="";
+
+shiftSuggestions.forEach((item,index)=>{
+
+let row=document.createElement("div");
+row.style.position="relative";
+row.style.overflow="hidden";
+row.style.borderRadius="12px";
+
+let deleteBtn=document.createElement("button");
+deleteBtn.innerText="Delete";
+deleteBtn.style.position="absolute";
+deleteBtn.style.right="0";
+deleteBtn.style.top="0";
+deleteBtn.style.bottom="0";
+deleteBtn.style.width="90px";
+deleteBtn.style.background="#ff3b30";
+deleteBtn.style.color="#fff";
+deleteBtn.style.border="none";
+
+deleteBtn.onclick=function(){
+shiftSuggestions.splice(index,1);
+storeData();
+renderSuggestions();
+};
+
+let itemBox=document.createElement("div");
+itemBox.innerText=item;
+itemBox.style.background="#eef3ff";
+itemBox.style.color="#000";
+itemBox.style.padding="14px";
+itemBox.style.border="1px solid #d5e0ff";
+itemBox.style.borderRadius="12px";
+itemBox.style.position="relative";
+itemBox.style.zIndex="2";
+itemBox.style.transition="transform .2s";
+itemBox.style.touchAction="pan-y";
+
+itemBox.onclick=function(){
+document.getElementById("shiftInput").value=item;
+hideSuggestions();
+};
+
+let startX=0;
+let moveX=0;
+
+itemBox.addEventListener("touchstart",function(e){
+startX=e.touches[0].clientX;
+});
+
+itemBox.addEventListener("touchmove",function(e){
+moveX=e.touches[0].clientX-startX;
+
+if(moveX<0){
+itemBox.style.transform=
+"translateX("+Math.max(moveX,-90)+"px)";
+}
+});
+
+itemBox.addEventListener("touchend",function(){
+
+if(moveX<-60){
+itemBox.style.transform="translateX(-90px)";
+}else{
+itemBox.style.transform="translateX(0)";
+}
+
+moveX=0;
+});
+
+row.appendChild(deleteBtn);
+row.appendChild(itemBox);
+box.appendChild(row);
+
+});
+
+box.style.display="flex";
+}
+
+function showSuggestions(){
+renderSuggestions();
+}
+
+function hideSuggestions(){
+document.getElementById("suggestions").style.display="none";
+}
+
+function openPanel(day=""){
+document.getElementById("panel").style.display="flex";
+
+if(day){
+document.getElementById("fromDay").value=day;
+document.getElementById("toDay").value=day;
+
+let data=savedData[key(day)];
+document.getElementById("shiftInput").value=data?data:"";
+}
+}
+
+function closePanel(){
+document.getElementById("panel").style.display="none";
+hideSuggestions();
+
+document.getElementById("fromDay").value="";
+document.getElementById("toDay").value="";
+document.getElementById("shiftInput").value="";
+}
+
+function saveShift(){
+
+let from=parseInt(document.getElementById("fromDay").value);
+let to=parseInt(document.getElementById("toDay").value);
+let shift=document.getElementById("shiftInput").value.trim();
+
+if(from && to && shift){
+
+for(let d=from; d<=to; d++){
+savedData[key(d)] =
+shift.toUpperCase()==="OFF" ? "OFF" : shift;
+}
+
+if(!shiftSuggestions.includes(shift)){
+shiftSuggestions.unshift(shift);
+}
+
+storeData();
+renderCalendar();
+closePanel();
+}
+}
+
+function deleteShift(){
+
+let from=parseInt(document.getElementById("fromDay").value);
+let to=parseInt(document.getElementById("toDay").value);
+
+if(from && to){
+
+for(let d=from; d<=to; d++){
+delete savedData[key(d)];
+}
+
+storeData();
+renderCalendar();
+closePanel();
+}
+}
+
+function changeMonth(n){
+currentDate.setMonth(currentDate.getMonth()+n);
+renderCalendar();
+}
+
+function exitApp(){
+alert("Swipe up or press Home button to exit the app");
+}
+
+document.addEventListener("click",function(e){
+if(
+!e.target.closest("#shiftInput") &&
+!e.target.closest("#suggestions")
+){
+hideSuggestions();
+}
+});
+
+renderCalendar();
+</script>
+
+</body>
+</html>
